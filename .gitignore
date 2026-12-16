@@ -1,0 +1,17 @@
+# Nunca subir claves, credenciales ni datos de clientes
+config.json
+config*.json
+!config.ejemplo.json
+*.key
+*.pem
+.env
+.env.*
+credenciales*
+secretos*
+# Archivos generados / descargas
+node_modules/
+descargas/
+salida/
+*.pdf
+*.zip
+*.log
