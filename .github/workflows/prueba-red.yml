@@ -1,0 +1,18 @@
+name: Prueba de red ATP y NBCH
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/prueba-red.yml']
+permissions:
+  contents: read
+jobs:
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Conexión directa (sin navegador)
+        run: |
+          for u in https://atp.chaco.gob.ar/ https://atp.ecom.com.ar/ATPWeb/servlet/iniciocontribuyente https://nbch.com.ar/ https://nbch.com.ar/autogestion-web/ https://www.google.com.ar/; do
+            echo "== $u"; curl -s -o /dev/null -m 90 -w "HTTP %{http_code}  conexión %{time_connect}s  total %{time_total}s  IP %{remote_ip}\n" -A "Mozilla/5.0" "$u" || echo "sin respuesta (código $?)"
+          done
+          echo "== IP de salida y país"; curl -s -m 20 https://ipinfo.io/json | grep -E '"(ip|country|org)"'
