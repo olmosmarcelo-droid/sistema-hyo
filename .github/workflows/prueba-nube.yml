@@ -1,0 +1,30 @@
+name: Prueba de acceso desde la nube
+on:
+  workflow_dispatch:
+  push:
+    paths: ['prueba-nube/**', '.github/workflows/prueba-nube.yml']
+permissions:
+  contents: read
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Instalar navegador
+        working-directory: prueba-nube
+        run: |
+          npm init -y >/dev/null
+          npm i playwright@1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+      - name: Abrir los sitios
+        working-directory: prueba-nube
+        run: node prueba.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas
+          path: prueba-nube/capturas
+          retention-days: 3
