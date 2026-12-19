@@ -61,6 +61,8 @@ if [ -z "$INST" ] || [ "$INST" = "None" ]; then
   echo "  Oracle a veces no tiene lugar para la máquina gratis: se prueba cada 1 minuto, hasta 30 veces."
   echo "  Dejá la pantalla prendida. Si se corta, volvé a pegar la misma línea."
   for N in $(seq 1 30); do
+    YA=$(oci compute instance list -c "$T" --display-name robot-hyo --query 'data[?"lifecycle-state"!=`TERMINATED` && "lifecycle-state"!=`TERMINATING`] | [0].id' --raw-output 2>/dev/null)
+    if [[ "$YA" == ocid1.instance* ]]; then INST="$YA"; LANZADO=1; break; fi
     for AD in $ADS; do
       SAL=$(timeout 120 oci compute instance launch -c "$T" --availability-domain "$AD" --display-name robot-hyo \
             --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' \
