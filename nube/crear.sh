@@ -17,7 +17,8 @@ ok "cuenta lista"
 
 paso "Llave SSH (queda solo en esta Cloud Shell)"
 mkdir -p ~/.ssh
-[ -f ~/.ssh/robot_hyo ] || ssh-keygen -t ed25519 -N '' -C robot-hyo -q -f ~/.ssh/robot_hyo
+[ -f ~/.ssh/robot_hyo.pub ] || ssh-keygen -t rsa -b 4096 -N '' -C robot-hyo -q -f ~/.ssh/robot_hyo
+[ -f ~/.ssh/robot_hyo.pub ] || falla "No se pudo crear la llave SSH."
 ok "llave ~/.ssh/robot_hyo"
 
 paso "Red"
