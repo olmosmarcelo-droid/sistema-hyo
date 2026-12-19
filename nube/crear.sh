@@ -46,7 +46,11 @@ fi
 ok "subred pública"
 
 paso "Servidor robot-hyo"
-INST=$(oci compute instance list -c "$T" --display-name robot-hyo --lifecycle-state RUNNING --query 'data[0].id' --raw-output 2>/dev/null)
+INST=$(oci compute instance list -c "$T" --display-name robot-hyo --query 'data[?"lifecycle-state"!=`TERMINATED` && "lifecycle-state"!=`TERMINATING`] | [0].id' --raw-output 2>/dev/null)
+if [ -n "$INST" ] && [ "$INST" != "None" ]; then
+  echo "  … ya existe; esperando que esté funcionando"
+  for i in $(seq 1 40); do E=$(oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>/dev/null); [ "$E" = "RUNNING" ] && break; sleep 15; done
+fi
 if [ -z "$INST" ] || [ "$INST" = "None" ]; then
   IMG=$(oci compute image list -c "$T" --operating-system "Canonical Ubuntu" --operating-system-version "24.04" \
         --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC \
@@ -59,11 +63,16 @@ if [ -z "$INST" ] || [ "$INST" = "None" ]; then
           --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' \
           --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true \
           --ssh-authorized-keys-file ~/.ssh/robot_hyo.pub \
-          --wait-for-state RUNNING --query 'data.id' --raw-output 2>/tmp/robot_err.txt | grep -o 'ocid1.instance[^"]*' | head -1)
-    if [[ "$SAL" == ocid1.instance* ]]; then INST="$SAL"; LANZADO=1; break; fi
+          --query 'data.id' --raw-output 2>/tmp/robot_err.txt | grep -o 'ocid1.instance[^"]*' | head -1)
+    if [[ "$SAL" == ocid1.instance* ]]; then
+      INST="$SAL"; LANZADO=1
+      for i in $(seq 1 40); do E=$(oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>/dev/null); [ "$E" = "RUNNING" ] && break; sleep 15; done
+      break
+    fi
+    grep -qi "TooManyRequests" /tmp/robot_err.txt && echo "  ⚠ Oracle pidió esperar (demasiados pedidos)."
     grep -qi "capacity" /tmp/robot_err.txt && echo "  ⚠ Sin lugar en $AD en este momento." || tail -5 /tmp/robot_err.txt
   done
-  [ -z "$LANZADO" ] && falla "Oracle no tiene lugar ahora para la máquina gratis (Out of capacity). Hay que reintentar más tarde con el mismo comando."
+  [ -z "$LANZADO" ] && falla "No se pudo crear todavía (sin lugar en Oracle o pidió esperar). Hay que reintentar en unos minutos con el mismo comando."
 fi
 ok "robot-hyo funcionando"
 IP=$(oci compute instance list-vnics --instance-id "$INST" --query 'data[0]."public-ip"' --raw-output)
