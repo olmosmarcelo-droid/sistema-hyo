@@ -57,21 +57,29 @@ if [ -z "$INST" ] || [ "$INST" = "None" ]; then
         --query 'data[?!contains("display-name", `Minimal`)] | [0].id' --raw-output 2>/dev/null)
   [ -z "$IMG" ] || [ "$IMG" = "None" ] && falla "No se encontró la imagen Ubuntu 24.04 para Ampere."
   LANZADO=""
-  for AD in $(oci iam availability-domain list -c "$T" --query 'data[].name' --raw-output | tr -d '[]",' ); do
-    echo "  … creando en $AD (puede tardar 1 o 2 minutos)"
-    SAL=$(oci compute instance launch -c "$T" --availability-domain "$AD" --display-name robot-hyo \
-          --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' \
-          --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true \
-          --ssh-authorized-keys-file ~/.ssh/robot_hyo.pub \
-          --query 'data.id' --raw-output 2>/tmp/robot_err.txt | grep -o 'ocid1.instance[^"]*' | head -1)
-    if [[ "$SAL" == ocid1.instance* ]]; then
-      INST="$SAL"; LANZADO=1
-      for i in $(seq 1 40); do E=$(oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>/dev/null); [ "$E" = "RUNNING" ] && break; sleep 15; done
-      break
-    fi
-    grep -qi "TooManyRequests" /tmp/robot_err.txt && echo "  ⚠ Oracle pidió esperar (demasiados pedidos)."
-    grep -qi "capacity" /tmp/robot_err.txt && echo "  ⚠ Sin lugar en $AD en este momento." || tail -5 /tmp/robot_err.txt
+  ADS=$(oci iam availability-domain list -c "$T" --query 'data[].name' --raw-output | tr -d '[]",')
+  echo "  Oracle a veces no tiene lugar para la máquina gratis: se prueba cada 1 minuto, hasta 30 veces."
+  echo "  Dejá la pantalla prendida. Si se corta, volvé a pegar la misma línea."
+  for N in $(seq 1 30); do
+    for AD in $ADS; do
+      SAL=$(timeout 120 oci compute instance launch -c "$T" --availability-domain "$AD" --display-name robot-hyo \
+            --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' \
+            --image-id "$IMG" --subnet-id "$SUB" --assign-public-ip true \
+            --ssh-authorized-keys-file ~/.ssh/robot_hyo.pub --no-retry \
+            --query 'data.id' --raw-output 2>/tmp/robot_err.txt | grep -o 'ocid1.instance[^"]*' | head -1)
+      if [[ "$SAL" == ocid1.instance* ]]; then INST="$SAL"; LANZADO=1; break 2; fi
+    done
+    if grep -qi "capacity" /tmp/robot_err.txt; then M="sin lugar libre"
+    elif grep -qi "TooManyRequests" /tmp/robot_err.txt; then M="Oracle pide esperar"
+    elif [ ! -s /tmp/robot_err.txt ]; then M="no respondió a tiempo"
+    else M="error: $(grep -i '"message"' /tmp/robot_err.txt | head -1 | cut -c1-120)"; fi
+    echo "  intento $N de 30: $M — $(date +%H:%M) — reintento en 1 minuto"
+    sleep 60
   done
+  if [ -n "$LANZADO" ]; then
+    echo "  ✔ Oracle aceptó: encendiendo el servidor…"
+    for i in $(seq 1 40); do E=$(oci compute instance get --instance-id "$INST" --query 'data."lifecycle-state"' --raw-output 2>/dev/null); [ "$E" = "RUNNING" ] && break; sleep 15; done
+  fi
   [ -z "$LANZADO" ] && falla "No se pudo crear todavía (sin lugar en Oracle o pidió esperar). Hay que reintentar en unos minutos con el mismo comando."
 fi
 ok "robot-hyo funcionando"
